@@ -8,7 +8,7 @@ control_c()
 {
 
   echo -e "\n*** Ouch! Cleaning up ***\n"
-  exit $?
+  exit 130 # 128 + SIGINT
 }
 
 print_info()

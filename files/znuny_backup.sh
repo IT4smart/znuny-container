@@ -5,6 +5,11 @@
 
 . /functions.sh
 
+# Znuny's backup.pl does not pass the database port to mysqldump / pg_dump,
+# both clients read it from the environment instead.
+export MYSQL_TCP_PORT="${ZNUNY_DB_PORT}"
+export PGPORT="${ZNUNY_DB_PORT}"
+
 TEMP_BACKUP_DIR=`mktemp -d`
 ZNUNY_BACKUP_DIR="/var/znuny/backups"
 BACKUP_COMPRESSION_METHOD="${ZNUNY_BACKUP_COMPRESSION:-gzip}"
@@ -48,12 +53,12 @@ if [ $? -eq 0 ]; then
     fi
   fi
 
-  cd "${TEMP_BACKUP_DIR}"
+  cd "${TEMP_BACKUP_DIR}" || { echo -e "ERROR: Could not change to ${TEMP_BACKUP_DIR}."; exit 1; }
   # As the znuny backup command throws three separate backups in a directory, we
   # compress those files into a single one
   tar zcvf ${ZNUNY_BACKUP_DIR}/${BACKUP_FILE_NAME} *
   [ $? -gt 0 ] && echo -e "ERROR: Could not compress final backup tarball." && exit 1
-  cd ..
+  cd .. || exit 1
   chmod -R 755 $ZNUNY_BACKUP_DIR
   echo -e "${DATE} Backup successful."
   echo -e "Deleting older backups than ${BACKUP_ROTATION_DAYS} days."
