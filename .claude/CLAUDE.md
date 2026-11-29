@@ -81,7 +81,7 @@ backup needs must use the `ZNUNY_` prefix.
 ## Non-root requirement (key feature)
 
 The container must run entirely as user `znuny`: Apache, cron, supervisord and the Znuny daemon
-must not run as root. The `Dockerfile` ends with `USER znuny`; do not add `USER root` without switching
+must not run as root. The `Dockerfile` ends with `USER 999` (= `znuny`); do not add `USER root` without switching
 back, and do not introduce steps in `run.sh` that need root at runtime. Apache listens on 8080/8443
 (mapped to 80/443 in compose).
 
@@ -102,12 +102,16 @@ docker compose exec znuny /opt/znuny/bin/znuny.Console.pl Maint::Database::Check
 - Test images and volumes fill the disk quickly – clean up containers you started.
 - Linting runs in CI in `.github/workflows/container-image.yml` (jobs `lint` = hadolint via `hadolint/hadolint-action`, `shellcheck`); both must pass before the image build. Run it locally before pushing:
   ```bash
-  docker run --rm -i -v "$PWD/.hadolint.yaml:/.config/hadolint.yaml:ro" hadolint/hadolint:v2.12.0 \
-    hadolint --config /.config/hadolint.yaml - < Dockerfile
+  docker run --rm -i -v "$PWD/.hadolint.yaml:/.config/hadolint.yaml:ro" ghcr.io/hadolint/hadolint:v2.15.0-debian \
+    hadolint --config /.config/hadolint.yaml --failure-threshold info - < Dockerfile
   docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.10.0 \
     --shell=bash --severity=warning $(git ls-files '*.sh')
   ```
+- Use the same hadolint version as `hadolint/hadolint-action` (currently v2.15.0, threshold `info`); Dependabot
+  bumps the action, so new rules can appear without changes to the Dockerfile.
 - `.hadolint.yaml` ignores DL3008 (unpinned apt packages); do not add further ignores without a reason.
+- The `znuny` user has the fixed UID/GID **999** and the Dockerfile uses `USER 999` (DL3066; no explicit group, otherwise the supplementary group `www-data` is dropped). Never change
+  the UID/GID: existing volumes (config, backups, articles) are owned by 999.
 - shellcheck fails on severity `warning` and above (info/style hints such as SC2086 are tolerated).
   Fix warnings instead of disabling them; use a targeted `# shellcheck disable=SCxxxx` with a comment only if unavoidable.
 

@@ -85,7 +85,8 @@ RUN apt-get update \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* \
     && cp /opt/znuny/Kernel/Config.pm.dist /opt/znuny/Kernel/Config.pm \
-    && useradd -r -m -d /opt/znuny -c "ZNUNY user" -G www-data znuny \
+    && groupadd -r -g 999 znuny \
+    && useradd -r -u 999 -g znuny -m -d /opt/znuny -c "ZNUNY user" -G www-data znuny \
     && /opt/znuny/bin/otrs.CheckModules.pl || true \
     && install -Dm644 /opt/znuny/scripts/apache2-httpd.include.conf /etc/apache2/conf-available/znuny.conf \
     && sed -i 's/DirectoryIndex index.html/DirectoryIndex index.pl index.html/' /etc/apache2/mods-enabled/dir.conf \
@@ -129,7 +130,9 @@ RUN a2enconf apache-logging \
     && touch /etc/cron.d/znuny_backup \
     && chown znuny:znuny /etc/cron.d/znuny_backup
 
-USER znuny
+# Numeric UID of the znuny user (DL3066, allows runAsNonRoot checks). No explicit
+# group, otherwise Docker drops the supplementary group www-data.
+USER 999
 
 WORKDIR /opt/znuny/var/cron
 
