@@ -76,7 +76,7 @@ Other: `ZNUNY_ROOT_PASSWORD`, `ZNUNY_FQDN`, `ZNUNY_HOSTNAME`, `ZNUNY_LANGUAGE`, 
 New variables must be documented in `README.md`.
 
 Backup schedule: `ZNUNY_BACKUP_ENABLED` (yes/no, default yes) switches it on/off; `ZNUNY_BACKUP_TIME=disable`
-must keep disabling it (backwards compatibility). `setup_backup_cron` writes the crontab
+is deprecated (logs a warning) but must keep disabling it until it is removed in a later release. `setup_backup_cron` writes the crontab
 (`/etc/cron.d/znuny_backup`, owned by `znuny`), which **supercronic** (supervisord program) runs as `znuny`.
 Debian `cron` cannot run without root (`seteuid: Operation not permitted`) – do not switch back; the `cron`
 package stays installed only because Znuny's `bin/Cron.sh` calls `crontab`. The backup job inherits

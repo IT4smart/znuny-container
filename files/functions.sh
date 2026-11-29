@@ -470,7 +470,11 @@ function setup_backup_cron() {
     print_error "Invalid value '${ZNUNY_BACKUP_ENABLED}' for ZNUNY_BACKUP_ENABLED. Use 'yes' or 'no'."
     exit 1
   fi
-  [ "${ZNUNY_BACKUP_TIME}" == "disable" ] && enabled="no"
+  if [ "${ZNUNY_BACKUP_TIME}" == "disable" ]; then
+    # Deprecated, kept for backwards compatibility. Remove in a later release.
+    print_warning "ZNUNY_BACKUP_TIME=disable is deprecated and will be removed in a future release. Use ZNUNY_BACKUP_ENABLED=no instead."
+    enabled="no"
+  fi
 
   if [ ! -f "${ZNUNY_CRON_BACKUP_SCRIPT}" ] || [ ! -w "${ZNUNY_CRON_BACKUP_SCRIPT}" ]; then
     print_warning "Custom cron file: ${ZNUNY_CRON_BACKUP_SCRIPT} does not exist or is not writable, using default one: ${DEFAULT_ZNUNY_CRON_BACKUP_SCRIPT}"

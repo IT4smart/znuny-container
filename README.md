@@ -18,7 +18,7 @@ Many thanks to https://github.com/effizienzwerk/docker-otrs
 | ZNUNY_DB_ADMIN_USER | Admin account used to create the database and user on first start (falls back to `MYSQL_ROOT_USER`) | root (MySQL/MariaDB), postgres (PostgreSQL) |
 | ZNUNY_DB_ADMIN_PASSWORD | Password of the admin account (falls back to `MYSQL_ROOT_PASSWORD`) | |
 | ZNUNY_BACKUP_ENABLED | Enable (`yes`) or disable (`no`) the scheduled backup. Also accepts `true`/`false`, `1`/`0`, `on`/`off` | yes |
-| ZNUNY_BACKUP_TIME | Cron expression for the scheduled backup. `disable` is still accepted and disables the backup (deprecated, use `ZNUNY_BACKUP_ENABLED=no`) | `0 4 * * *` |
+| ZNUNY_BACKUP_TIME | Cron expression for the scheduled backup. The value `disable` is **deprecated**: it still disables the backup but logs a warning and will be removed in a future release – use `ZNUNY_BACKUP_ENABLED=no` instead | `0 4 * * *` |
 | ZNUNY_BACKUP_TYPE | Backup type passed to Znuny's `backup.pl` (`fullbackup`, `nofullbackup`, `dbonly`) | fullbackup |
 | ZNUNY_BACKUP_COMPRESSION | Compression of the database dump (`gzip`, `bzip2`) | gzip |
 | ZNUNY_BACKUP_ROTATION | Delete backups older than this number of days | 30 |
