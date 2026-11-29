@@ -12,15 +12,25 @@ ENV LANGUAGE en_US.UTF-8
 ENV LC_ALL en_US.UTF-8
 ENV DEBIAN_FRONTEND noninteractive
 
+# PostgreSQL client from the PGDG repository. pg_dump refuses to dump servers
+# newer than itself, so the client must be at least as new as the server.
+ARG POSTGRESQL_CLIENT_VERSION=18
+
 WORKDIR /opt/znuny
 
 RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && install -d /usr/share/postgresql-common/pgdg \
+    && curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
     && apt-get install -y --no-install-recommends \
         locales \
         apache2 \
         tar \
         libapache2-mod-perl2 \
         libdbd-mysql-perl \
+        libdbd-pg-perl \
         libtimedate-perl \
         libnet-dns-perl \
         libnet-ldap-perl \
@@ -56,6 +66,7 @@ RUN apt-get update \
         openssl \
         libcap2-bin \
         mariadb-client \
+        postgresql-client-${POSTGRESQL_CLIENT_VERSION} \
         libxml2-dev \
         pkg-config \
         build-essential \
@@ -74,7 +85,8 @@ RUN apt-get update \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* \
     && cp /opt/znuny/Kernel/Config.pm.dist /opt/znuny/Kernel/Config.pm \
-    && useradd -r -m -d /opt/znuny -c "ZNUNY user" -G www-data znuny \
+    && groupadd -r -g 999 znuny \
+    && useradd -r -u 999 -g znuny -m -d /opt/znuny -c "ZNUNY user" -G www-data znuny \
     && /opt/znuny/bin/otrs.CheckModules.pl || true \
     && install -Dm644 /opt/znuny/scripts/apache2-httpd.include.conf /etc/apache2/conf-available/znuny.conf \
     && sed -i 's/DirectoryIndex index.html/DirectoryIndex index.pl index.html/' /etc/apache2/mods-enabled/dir.conf \
@@ -118,7 +130,9 @@ RUN a2enconf apache-logging \
     && touch /etc/cron.d/znuny_backup \
     && chown znuny:znuny /etc/cron.d/znuny_backup
 
-USER znuny
+# Numeric UID of the znuny user (DL3066, allows runAsNonRoot checks). No explicit
+# group, otherwise Docker drops the supplementary group www-data.
+USER 999
 
 WORKDIR /opt/znuny/var/cron
 

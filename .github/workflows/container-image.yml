@@ -6,7 +6,10 @@ on:
       - main
     paths:
       - Dockerfile
+      - .hadolint.yaml
       - files/**
+      - '**/*.sh'
+      - .github/workflows/container-image.yml
   push:
     tags:
       - '*'
@@ -22,9 +25,27 @@ jobs:
         with:
           dockerfile: Dockerfile
 
+  shellcheck:
+    name: Bash script lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run shellcheck
+        run: |
+          mapfile -t scripts < <(git ls-files '*.sh')
+          if [ ${#scripts[@]} -eq 0 ]; then
+            echo "No shell scripts found."
+            exit 0
+          fi
+          printf 'Checking: %s\n' "${scripts[@]}"
+          # Severity "warning": errors and warnings fail the build, info/style hints are ignored.
+          docker run --rm -v "${GITHUB_WORKSPACE}:/mnt:ro" -w /mnt \
+            koalaman/shellcheck:v0.10.0 \
+            --shell=bash --severity=warning --format=gcc "${scripts[@]}"
+
   build:
     name: Build container image
-    needs: lint
+    needs: [lint, shellcheck]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
