@@ -8,7 +8,26 @@ Many thanks to https://github.com/effizienzwerk/docker-otrs
 |----|-----|------|
 | ZNUNY_FQDN | FQDN of the znuny application is reachable | |
 | ZNUNY_HOSTNAME | Hostname of the znuny application container | |
+| ZNUNY_DB_TYPE | Database type: `mysql`, `mariadb` or `postgresql` | mysql |
 | ZNUNY_DB_HOST | Database hostname | localhost |
+| ZNUNY_DB_PORT | Database port | 3306 (MySQL/MariaDB), 5432 (PostgreSQL) |
 | ZNUNY_DB_NAME | Database name | znuny |
-| ZNUNY_DB_USER | Database username | |
-| ZNUNY_DB_PASSWORD | Database password | |
+| ZNUNY_DB_USER | Database username | app_znuny |
+| ZNUNY_DB_PASSWORD | Database password | changeme |
+| ZNUNY_DB_USER_HOST | Host part of the MySQL/MariaDB account (`'user'@'host'`) | % |
+| ZNUNY_DB_ADMIN_USER | Admin account used to create the database and user on first start (falls back to `MYSQL_ROOT_USER`) | root (MySQL/MariaDB), postgres (PostgreSQL) |
+| ZNUNY_DB_ADMIN_PASSWORD | Password of the admin account (falls back to `MYSQL_ROOT_PASSWORD`) | |
+
+### Supported databases
+
+| Database | Versions | Notes |
+|----|-----|------|
+| MySQL | 8.0 and newer (incl. 8.4 LTS) | Database is created with `utf8mb4` / `utf8mb4_unicode_ci` |
+| MariaDB | 10.3 and newer | |
+| PostgreSQL | 12 and newer | `pg_dump` client version 18 (build arg `POSTGRESQL_CLIENT_VERSION`) |
+
+The server version is checked on container start; unsupported versions (e.g. MySQL 5.7)
+abort the start with an error. Oracle is not supported by this image.
+
+See [docker-compose.yml](docker-compose.yml) (MariaDB) and
+[docker-compose.postgresql.yml](docker-compose.postgresql.yml) (PostgreSQL) for examples.

@@ -9,6 +9,7 @@ services:
       - './znuny_backups:/var/znuny/backups'
     environment:
       ZNUNY_FQDN: znuny-container
+      ZNUNY_DB_TYPE: mysql
       ZNUNY_DB_HOST: mariadb
       ZNUNY_DB_NAME: znuny
       ZNUNY_DB_USER: app_znuny

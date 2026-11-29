@@ -2,7 +2,7 @@
 . /util_functions.sh
 
 function random_string() {
-  echo `cat /dev/urandom | tr -dc 'a-zA-Z0-9' | fold -w 8 | head -n 1`
+  tr -dc 'a-zA-Z0-9' < /dev/urandom | fold -w 8 | head -n 1
 }
 
 # Default ZNUNY values
@@ -10,9 +10,9 @@ DEFAULT_ZNUNY_ROOT_PASSWORD="changeme"
 DEFAULT_ZNUNY_DB_PASSWORD="changeme"
 DEFAULT_ZNUNY_DB_NAME="znuny"
 DEFAULT_ZNUNY_DB_USER="app_znuny"
-DEFAULT_MYSQL_ROOT_USER="root"
+DEFAULT_ZNUNY_DB_TYPE="mysql"
 DEFAULT_ZNUNY_DB_HOST="localhost"
-DEFAULT_ZNUNY_DB_PORT="3306"
+DEFAULT_ZNUNY_DB_USER_HOST="%"
 DEFAULT_ZNUNY_BACKUP_TIME="0 4 * * *"
 DEFAULT_BACKUP_SCRIPT="/znuny_backup.sh"
 DEFAULT_ZNUNY_CRON_BACKUP_SCRIPT="/etc/cron.d/znuny_backup"
@@ -28,6 +28,34 @@ ZNUNY_ADDONS_PATH="${ZNUNY_ROOT}/addons/"
 INSTALLED_ADDONS_DIR="${ZNUNY_ADDONS_PATH}/installed"
 
 [ -z "${ZNUNY_INSTALL}" ] && ZNUNY_INSTALL="no"
+
+# Database type. This image supports MySQL (>= 8.0), MariaDB (>= 10.3) and
+# PostgreSQL (>= 12). Oracle is intentionally NOT supported.
+[ -z "${ZNUNY_DB_TYPE}" ] && print_info "\e[${ZNUNY_ASCII_COLOR_BLUE}mZNUNY_DB_TYPE\e[0m not set, setting value to \e[${ZNUNY_ASCII_COLOR_RED}m${DEFAULT_ZNUNY_DB_TYPE}\e[0m" && ZNUNY_DB_TYPE=${DEFAULT_ZNUNY_DB_TYPE}
+ZNUNY_DB_TYPE="$(echo "${ZNUNY_DB_TYPE}" | tr '[:upper:]' '[:lower:]')"
+case "${ZNUNY_DB_TYPE}" in
+  mysql|mariadb)
+    ZNUNY_DB_TYPE="mysql"
+    DEFAULT_ZNUNY_DB_PORT="3306"
+    DEFAULT_ZNUNY_DB_ADMIN_USER="root"
+    # Backwards compatibility: MYSQL_ROOT_USER / MYSQL_ROOT_PASSWORD
+    [ -z "${ZNUNY_DB_ADMIN_USER}" ] && ZNUNY_DB_ADMIN_USER="${MYSQL_ROOT_USER}"
+    [ -z "${ZNUNY_DB_ADMIN_PASSWORD}" ] && ZNUNY_DB_ADMIN_PASSWORD="${MYSQL_ROOT_PASSWORD}"
+    ;;
+  postgresql|postgres|pgsql|pg)
+    ZNUNY_DB_TYPE="postgresql"
+    DEFAULT_ZNUNY_DB_PORT="5432"
+    DEFAULT_ZNUNY_DB_ADMIN_USER="postgres"
+    ;;
+  oracle)
+    print_error "ZNUNY_DB_TYPE 'oracle' is not supported by this container image. Use 'mysql', 'mariadb' or 'postgresql'."
+    exit 1
+    ;;
+  *)
+    print_error "Unknown ZNUNY_DB_TYPE '${ZNUNY_DB_TYPE}'. Supported values: mysql, mariadb, postgresql"
+    exit 1
+    ;;
+esac
 [ -z "${ZNUNY_DB_NAME}" ] && print_info "\e[${ZNUNY_ASCII_COLOR_BLUE}mZNUNY_DB_NAME\e[0m not set, setting value to \e[${ZNUNY_ASCII_COLOR_RED}m${DEFAULT_ZNUNY_DB_NAME}\e[0m" && ZNUNY_DB_NAME=${DEFAULT_ZNUNY_DB_NAME}
 [ -z "${ZNUNY_DB_USER}" ] && print_info "\e[${ZNUNY_ASCII_COLOR_BLUE}mZNUNY_DB_USER\e[0m not set, setting value to \e[${ZNUNY_ASCII_COLOR_RED}m${DEFAULT_ZNUNY_DB_USER}\e[0m" && ZNUNY_DB_USER=${DEFAULT_ZNUNY_DB_USER}
 [ -z "${ZNUNY_DB_HOST}" ] && print_info "\e[${ZNUNY_ASCII_COLOR_BLUE}mZNUNY_DB_HOST\e[0m not set, setting value to \e[${ZNUNY_ASCII_COLOR_RED}m${DEFAULT_ZNUNY_DB_HOST}\e[0m" && ZNUNY_DB_HOST=${DEFAULT_ZNUNY_DB_HOST}
@@ -36,29 +64,188 @@ INSTALLED_ADDONS_DIR="${ZNUNY_ADDONS_PATH}/installed"
 [ -z "${ZNUNY_HOSTNAME}" ] && ZNUNY_HOSTNAME="znuny-`random_string`" && print_info "\e[${ZNUNY_ASCII_COLOR_BLUE}mZNUNY_HOSTNAME\e[0m not set, setting hostname to '${ZNUNY_HOSTNAME}'"
 [ -z "${ZNUNY_DB_PASSWORD}" ]  && print_info "\e[${ZNUNY_ASCII_COLOR_BLUE}mZNUNY_DB_PASSWORD\e[0m not set, setting password to \e[${ZNUNY_ASCII_COLOR_RED}m${DEFAULT_ZNUNY_DB_PASSWORD}\e[0m" && ZNUNY_DB_PASSWORD=${DEFAULT_ZNUNY_DB_PASSWORD}
 [ -z "${ZNUNY_ROOT_PASSWORD}" ] && print_info "\e[${ZNUNY_ASCII_COLOR_BLUE}mZNUNY_ROOT_PASSWORD\e[0m not set, setting password to \e[${ZNUNY_ASCII_COLOR_RED}m${DEFAULT_ZNUNY_ROOT_PASSWORD}\e[0m" && ZNUNY_ROOT_PASSWORD=${DEFAULT_ZNUNY_ROOT_PASSWORD}
-[ -z "${MYSQL_ROOT_PASSWORD}" ] && print_info "\e[${ZNUNY_ASCII_COLOR_BLUE}mMYSQL_ROOT_PASSWORD\e[0m not set, setting password to \e[${ZNUNY_ASCII_COLOR_RED}m${DEFAULT_MYSQL_ROOT_PASSWORD}\e[0m" && MYSQL_ROOT_PASSWORD=${DEFAULT_MYSQL_ROOT_PASSWORD}
-[ -z "${MYSQL_ROOT_USER}" ] && print_info "\e[${ZNUNY_ASCII_COLOR_BLUE}mMYSQL_ROOT_USER\e[0m not set, setting user to \e[${ZNUNY_ASCII_COLOR_RED}m${DEFAULT_MYSQL_ROOT_USER}\e[0m" && MYSQL_ROOT_USER=${DEFAULT_MYSQL_ROOT_USER}
+[ -z "${ZNUNY_DB_ADMIN_USER}" ] && print_info "\e[${ZNUNY_ASCII_COLOR_BLUE}mZNUNY_DB_ADMIN_USER\e[0m not set, setting user to \e[${ZNUNY_ASCII_COLOR_RED}m${DEFAULT_ZNUNY_DB_ADMIN_USER}\e[0m" && ZNUNY_DB_ADMIN_USER=${DEFAULT_ZNUNY_DB_ADMIN_USER}
+[ -z "${ZNUNY_DB_ADMIN_PASSWORD}" ] && print_warning "\e[${ZNUNY_ASCII_COLOR_BLUE}mZNUNY_DB_ADMIN_PASSWORD\e[0m (or MYSQL_ROOT_PASSWORD) not set, using an empty password for the database admin account"
+[ -z "${ZNUNY_DB_USER_HOST}" ] && ZNUNY_DB_USER_HOST=${DEFAULT_ZNUNY_DB_USER_HOST}
 [ -z "${ZNUNY_BACKUP_TIME}" ] && print_info "\e[${ZNUNY_ASCII_COLOR_BLUE}mZNUNY_BACKUP_TIME\e[0m not set, setting value to \e[${ZNUNY_ASCII_COLOR_RED}m${DEFAULT_ZNUNY_BACKUP_TIME}\e[0m" && ZNUNY_BACKUP_TIME=${DEFAULT_ZNUNY_BACKUP_TIME}
 [ ! -z "${ZNUNY_CRON_BACKUP_SCRIPT}" ] && print_info "\e[${ZNUNY_ASCII_COLOR_BLUE}mSetting ZNUNY_CRON_BACKUP_SCRIPT\e[0m to \e[${ZNUNY_ASCII_COLOR_RED}m${ZNUNY_CRON_BACKUP_SCRIPT}\e[0m"
 
 
-mysqlcmd="mysql -u${MYSQL_ROOT_USER} -h ${ZNUNY_DB_HOST} -P ${ZNUNY_DB_PORT} -p${MYSQL_ROOT_PASSWORD} "
+# ---------------------------------------------------------------------------
+# Database helper functions
+# ---------------------------------------------------------------------------
+
+# Escape a value for use inside a single quoted SQL string literal.
+function sql_escape_literal() {
+  local value="${1}"
+  if [ "${ZNUNY_DB_TYPE}" == "mysql" ]; then
+    value="${value//\\/\\\\}"
+  fi
+  echo -n "${value//\'/\'\'}"
+}
+
+# Quote an SQL identifier (database / role name).
+function sql_quote_identifier() {
+  local value="${1}"
+  if [ "${ZNUNY_DB_TYPE}" == "mysql" ]; then
+    echo -n "\`${value//\`/\`\`}\`"
+  else
+    echo -n "\"${value//\"/\"\"}\""
+  fi
+}
+
+# Run the mysql client with the admin account. The password is passed via
+# environment so it is neither visible in the process list nor prompted for
+# when it is empty.
+function mysql_admin() {
+  MYSQL_PWD="${ZNUNY_DB_ADMIN_PASSWORD}" mysql -u "${ZNUNY_DB_ADMIN_USER}" \
+    -h "${ZNUNY_DB_HOST}" -P "${ZNUNY_DB_PORT}" "$@"
+}
+
+# Run psql with the admin account against the maintenance database.
+function pg_admin() {
+  PGPASSWORD="${ZNUNY_DB_ADMIN_PASSWORD}" PGOPTIONS="--client-min-messages=warning" \
+    psql -X -q -v ON_ERROR_STOP=1 -h "${ZNUNY_DB_HOST}" -p "${ZNUNY_DB_PORT}" \
+    -U "${ZNUNY_DB_ADMIN_USER}" -d postgres "$@"
+}
+
+# Run psql with the Znuny application account against the Znuny database.
+function pg_app() {
+  PGPASSWORD="${ZNUNY_DB_PASSWORD}" PGOPTIONS="--client-min-messages=warning" \
+    psql -X -q -v ON_ERROR_STOP=1 -h "${ZNUNY_DB_HOST}" -p "${ZNUNY_DB_PORT}" \
+    -U "${ZNUNY_DB_USER}" -d "${ZNUNY_DB_NAME}" "$@"
+}
 
 function wait_for_db() {
-  while [ ! "$(mysqladmin ping -h ${ZNUNY_DB_HOST} -P ${ZNUNY_DB_PORT} -u ${MYSQL_ROOT_USER} \
-              --password="${MYSQL_ROOT_PASSWORD}" --silent --connect_timeout=3)" ]; do
+  local ready
+  while true; do
+    if [ "${ZNUNY_DB_TYPE}" == "postgresql" ]; then
+      pg_isready -q -h "${ZNUNY_DB_HOST}" -p "${ZNUNY_DB_PORT}" -U "${ZNUNY_DB_ADMIN_USER}" -t 3
+      ready=$?
+    else
+      MYSQL_PWD="${ZNUNY_DB_ADMIN_PASSWORD}" mysqladmin ping -h "${ZNUNY_DB_HOST}" -P "${ZNUNY_DB_PORT}" \
+        -u "${ZNUNY_DB_ADMIN_USER}" --silent --connect_timeout=3 > /dev/null 2>&1
+      ready=$?
+    fi
+    [ ${ready} -eq 0 ] && break
     print_info "Database server is not available. Waiting ${WAIT_TIMEOUT} seconds..."
     sleep ${WAIT_TIMEOUT}
   done
   print_info "Database server is up !"
 }
 
+# Verifies that the database server version is supported by this image:
+# MySQL >= 8.0, MariaDB >= 10.3, PostgreSQL >= 12. Exits otherwise.
+function check_db_version() {
+  local version major minor
+  if [ "${ZNUNY_DB_TYPE}" == "postgresql" ]; then
+    version=$(pg_admin -tA -c "SHOW server_version_num;")
+    [ $? -gt 0 ] || [ -z "${version}" ] && print_error "Couldn't determine PostgreSQL server version !!" && exit 1
+    major=$(( version / 10000 ))
+    if [ ${major} -lt 12 ]; then
+      print_error "PostgreSQL ${major} is not supported. PostgreSQL 12 or newer is required."
+      exit 1
+    fi
+    print_info "Database server: PostgreSQL ${major} (server_version_num ${version}), Ok."
+  else
+    version=$(mysql_admin -N -B -e "SELECT VERSION();")
+    [ $? -gt 0 ] || [ -z "${version}" ] && print_error "Couldn't determine MySQL/MariaDB server version !!" && exit 1
+    major=$(echo "${version}" | cut -d. -f1)
+    minor=$(echo "${version}" | cut -d. -f2)
+    if [[ "${version}" == *MariaDB* ]]; then
+      if [ ${major} -lt 10 ] || { [ ${major} -eq 10 ] && [ ${minor} -lt 3 ]; }; then
+        print_error "MariaDB ${version} is not supported. MariaDB 10.3 or newer is required."
+        exit 1
+      fi
+    elif [ ${major} -lt 8 ]; then
+      print_error "MySQL ${version} is not supported. MySQL 8.0 or newer is required."
+      exit 1
+    fi
+    print_info "Database server: ${version}, Ok."
+  fi
+}
+
+# Returns 0 if the Znuny database exists, 1 if not. Exits on connection errors.
+function db_exists() {
+  local db_literal result
+  db_literal="$(sql_escape_literal "${ZNUNY_DB_NAME}")"
+  if [ "${ZNUNY_DB_TYPE}" == "postgresql" ]; then
+    result=$(pg_admin -tA -c "SELECT 1 FROM pg_database WHERE datname = '${db_literal}';")
+  else
+    result=$(mysql_admin -N -B -e "SELECT 1 FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = '${db_literal}';")
+  fi
+  [ $? -gt 0 ] && print_error "Couldn't query the database server as user '${ZNUNY_DB_ADMIN_USER}' !!" && exit 1
+  [ "${result}" == "1" ]
+}
+
+# Creates the Znuny database and application user. The statements are
+# compatible with MySQL >= 8.0 (incl. 8.4 LTS), MariaDB >= 10.3 and
+# PostgreSQL >= 12. "GRANT ... IDENTIFIED BY" must not be used, it was
+# removed in MySQL 8.0.
 function create_db() {
-  print_info "Creating ZNUNY database..."
-  $mysqlcmd -e "CREATE DATABASE IF NOT EXISTS ${ZNUNY_DB_NAME};"
-  [ $? -gt 0 ] && print_error "Couldn't create ZNUNY database !!" && exit 1
-  $mysqlcmd -e " GRANT ALL ON ${ZNUNY_DB_NAME}.* to '${ZNUNY_DB_USER}'@'%' identified by '${ZNUNY_DB_PASSWORD}'";
-  [ $? -gt 0 ] && print_error "Couldn't create database user !!" && exit 1
+  local db_ident user_literal user_host_literal pw_literal user_ident
+  db_ident="$(sql_quote_identifier "${ZNUNY_DB_NAME}")"
+  user_literal="$(sql_escape_literal "${ZNUNY_DB_USER}")"
+  user_host_literal="$(sql_escape_literal "${ZNUNY_DB_USER_HOST}")"
+  pw_literal="$(sql_escape_literal "${ZNUNY_DB_PASSWORD}")"
+
+  print_info "Creating ZNUNY database (${ZNUNY_DB_TYPE})..."
+
+  if [ "${ZNUNY_DB_TYPE}" == "postgresql" ]; then
+    user_ident="$(sql_quote_identifier "${ZNUNY_DB_USER}")"
+
+    pg_admin <<SQL
+DO \$znuny\$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${user_literal}') THEN
+    CREATE ROLE ${user_ident} WITH LOGIN PASSWORD '${pw_literal}';
+  ELSE
+    ALTER ROLE ${user_ident} WITH LOGIN PASSWORD '${pw_literal}';
+  END IF;
+END
+\$znuny\$;
+SQL
+    [ $? -gt 0 ] && print_error "Couldn't create database user !!" && exit 1
+
+    if ! db_exists; then
+      # CREATE DATABASE can't run inside a transaction / DO block
+      pg_admin -c "CREATE DATABASE ${db_ident} OWNER ${user_ident} ENCODING 'UTF8' TEMPLATE template0;"
+      [ $? -gt 0 ] && print_error "Couldn't create ZNUNY database !!" && exit 1
+    fi
+    pg_admin -c "GRANT ALL PRIVILEGES ON DATABASE ${db_ident} TO ${user_ident};"
+    [ $? -gt 0 ] && print_error "Couldn't grant privileges to database user !!" && exit 1
+  else
+    mysql_admin -e "CREATE DATABASE IF NOT EXISTS ${db_ident} DEFAULT CHARACTER SET utf8mb4 DEFAULT COLLATE utf8mb4_unicode_ci;"
+    [ $? -gt 0 ] && print_error "Couldn't create ZNUNY database !!" && exit 1
+
+    mysql_admin <<SQL
+CREATE USER IF NOT EXISTS '${user_literal}'@'${user_host_literal}' IDENTIFIED BY '${pw_literal}';
+ALTER USER '${user_literal}'@'${user_host_literal}' IDENTIFIED BY '${pw_literal}';
+GRANT ALL PRIVILEGES ON ${db_ident}.* TO '${user_literal}'@'${user_host_literal}';
+FLUSH PRIVILEGES;
+SQL
+    [ $? -gt 0 ] && print_error "Couldn't create database user !!" && exit 1
+  fi
+}
+
+# Loads an SQL file into the Znuny database. On PostgreSQL the application
+# user is used so that all objects are owned by it.
+function db_load_file() {
+  local file=${1}
+  if [ "${ZNUNY_DB_TYPE}" == "postgresql" ]; then
+    pg_app -f "${file}" > /dev/null
+  else
+    mysql_admin "${ZNUNY_DB_NAME}" < "${file}"
+  fi
+}
+
+# Returns the DBI DSN used by Znuny for the configured database type.
+function db_dsn() {
+  if [ "${ZNUNY_DB_TYPE}" == "postgresql" ]; then
+    echo -n "DBI:Pg:dbname=${ZNUNY_DB_NAME};host=${ZNUNY_DB_HOST};port=${ZNUNY_DB_PORT};"
+  else
+    echo -n "DBI:mysql:database=${ZNUNY_DB_NAME};host=${ZNUNY_DB_HOST};port=${ZNUNY_DB_PORT};"
+  fi
 }
 
 function add_config_value() {
@@ -69,7 +256,10 @@ function add_config_value() {
   local value_perl_escaped="${value//\\/\\\\}"
   value_perl_escaped="${value_perl_escaped//\'/\\\'}"
 
-  local value_sed_escaped="${value_perl_escaped//&/\\&}"
+  # sed processes backslashes in the replacement / appended text, so they
+  # have to be doubled (again) before escaping '&' and '/'
+  local value_sed_escaped="${value_perl_escaped//\\/\\\\}"
+  value_sed_escaped="${value_sed_escaped//&/\\&}"
   value_sed_escaped="${value_sed_escaped//\//\\\/}"
 
   if [ "${mask}" == true ]; then
@@ -86,7 +276,7 @@ function add_config_value() {
   else
     print_info "Adding configuration option \e[${ZNUNY_ASCII_COLOR_BLUE}m${key}\e[0m with value: \e[31m${print_value}\e[0m"
     sed -i "/\\\$Self->{Home} = '\/opt\/znuny';/a \
-    \$Self->{${key}} = '${value_perl_escaped}';" ${ZNUNY_CONFIG_FILE}
+    \$Self->{${key}} = '${value_sed_escaped}';" ${ZNUNY_CONFIG_FILE}
   fi
 }
 
@@ -94,11 +284,12 @@ function add_config_value() {
 # here can't be modified via sysConfig later.
 function setup_znuny_config() {
   #Set database configuration
-  add_config_value "DatabaseUser" ${ZNUNY_DB_USER}
-  add_config_value "DatabasePw" ${ZNUNY_DB_PASSWORD} true
-  add_config_value "DatabaseHost" ${ZNUNY_DB_HOST}
-  add_config_value "DatabasePort" ${ZNUNY_DB_PORT}
-  add_config_value "Database" ${ZNUNY_DB_NAME}
+  add_config_value "DatabaseUser" "${ZNUNY_DB_USER}"
+  add_config_value "DatabasePw" "${ZNUNY_DB_PASSWORD}" true
+  add_config_value "DatabaseHost" "${ZNUNY_DB_HOST}"
+  add_config_value "DatabasePort" "${ZNUNY_DB_PORT}"
+  add_config_value "Database" "${ZNUNY_DB_NAME}"
+  add_config_value "DatabaseDSN" "$(db_dsn)"
   #Set general configuration values
   [ ! -z "${ZNUNY_LANGUAGE}" ] && add_config_value "DefaultLanguage" ${ZNUNY_LANGUAGE}
   [ ! -z "${ZNUNY_TIMEZONE}" ] && add_config_value "ZNUNYTimeZone" ${ZNUNY_TIMEZONE} && add_config_value "UserDefaultTimeZone" ${ZNUNY_TIMEZONE}
@@ -125,26 +316,22 @@ function load_defaults() {
   check_host_mount_dir
   check_custom_skins_dir
 
-  local current_version_file="${ZNUNY_CONFIG_DIR}/current_version"
-
-  # Check if ZNUNY minor version changed and do a minor version upgrade
-
   #Check if database doesn't exists yet (it could if this is a container redeploy)
-  $mysqlcmd -e "use ${ZNUNY_DB_NAME}"
-  if [ $? -gt 0 ]; then
+  if ! db_exists; then
     create_db
 
     #Check that a backup isn't being restored
     if [ "$ZNUNY_INSTALL" == "no" ]; then
+      local schema_dir="${ZNUNY_ROOT}scripts/database"
       print_info "Loading default db schemas..."
-      $mysqlcmd ${ZNUNY_DB_NAME} < ${ZNUNY_ROOT}scripts/database/schema.mysql.sql
-      [ $? -gt 0 ] && print_error "\n\e[1;31mERROR:\e[0m Couldn't load schema.mysql.sql schema !!\n" && exit 1
+      db_load_file "${schema_dir}/schema.${ZNUNY_DB_TYPE}.sql"
+      [ $? -gt 0 ] && print_error "\n\e[1;31mERROR:\e[0m Couldn't load schema.${ZNUNY_DB_TYPE}.sql schema !!\n" && exit 1
       print_info "Loading initial db inserts..."
-      $mysqlcmd ${ZNUNY_DB_NAME} < ${ZNUNY_ROOT}scripts/database/initial_insert.mysql.sql
+      db_load_file "${schema_dir}/initial_insert.${ZNUNY_DB_TYPE}.sql"
       [ $? -gt 0 ] && print_error "\n\e[1;31mERROR:\e[0m Couldn't load ZNUNY database initial inserts !!\n" && exit 1
       print_info "Loading initial schema constraints..."
-      $mysqlcmd ${ZNUNY_DB_NAME} < ${ZNUNY_ROOT}scripts/database/schema-post.mysql.sql
-      [ $? -gt 0 ] && print_error "\n\e[1;31mERROR:\e[0m Couldn't load schema-post.mysql.sql schema !!\n" && exit 1
+      db_load_file "${schema_dir}/schema-post.${ZNUNY_DB_TYPE}.sql"
+      [ $? -gt 0 ] && print_error "\n\e[1;31mERROR:\e[0m Couldn't load schema-post.${ZNUNY_DB_TYPE}.sql schema !!\n" && exit 1
     fi
   else
     print_warning "znuny database already exists, Ok."
@@ -236,13 +423,13 @@ function set_ticket_counter() {
 
 function not_allowed_pkgs_install() {
   local _allow=0
-  print_info "Setting the installation of \e[${ZNUNY_ASCII_COLOR_BLUE}mPackage::AllowNotVerifiedPackages\e[0m to: \e[${ZNUNY_ASCII_COLOR_RED}m${ZNUNY_ALLOW_NOT_VERIFIED_PACKAGES}\e[0m"  | tee -a ${upgrade_log}
+  print_info "Setting the installation of \e[${ZNUNY_ASCII_COLOR_BLUE}mPackage::AllowNotVerifiedPackages\e[0m to: \e[${ZNUNY_ASCII_COLOR_RED}m${ZNUNY_ALLOW_NOT_VERIFIED_PACKAGES}\e[0m"
   if [ "${ZNUNY_ALLOW_NOT_VERIFIED_PACKAGES}" == "yes" ]; then
     _allow=1
   fi
   ${ZNUNY_ROOT}bin/otrs.Console.pl Admin::Config::Update --setting-name Package::AllowNotVerifiedPackages --value=${_allow}
   if [ $? -gt 0  ]; then
-    print_warning "Cannot enable Package::AllowNotVerifiedPackages"  | tee -a ${upgrade_log}
+    print_warning "Cannot enable Package::AllowNotVerifiedPackages"
   fi
 }
 

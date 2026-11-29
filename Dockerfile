@@ -12,15 +12,25 @@ ENV LANGUAGE en_US.UTF-8
 ENV LC_ALL en_US.UTF-8
 ENV DEBIAN_FRONTEND noninteractive
 
+# PostgreSQL client from the PGDG repository. pg_dump refuses to dump servers
+# newer than itself, so the client must be at least as new as the server.
+ARG POSTGRESQL_CLIENT_VERSION=18
+
 WORKDIR /opt/znuny
 
 RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && install -d /usr/share/postgresql-common/pgdg \
+    && curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
     && apt-get install -y --no-install-recommends \
         locales \
         apache2 \
         tar \
         libapache2-mod-perl2 \
         libdbd-mysql-perl \
+        libdbd-pg-perl \
         libtimedate-perl \
         libnet-dns-perl \
         libnet-ldap-perl \
@@ -56,6 +66,7 @@ RUN apt-get update \
         openssl \
         libcap2-bin \
         mariadb-client \
+        postgresql-client-${POSTGRESQL_CLIENT_VERSION} \
         libxml2-dev \
         pkg-config \
         build-essential \
