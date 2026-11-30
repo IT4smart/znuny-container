@@ -2,15 +2,15 @@ FROM debian:bookworm-slim
 
 LABEL maintainer="Raphael Lekies <raphael.lekies@it4smart.com> (IT4smart GmbH)"
 
-ENV ZNUNY_VERSION 7.3.1
-ENV ZNUNY_ROOT "/opt/znuny/"
-ENV ZNUNY_CONFIG_MOUNT_DIR "/Kernel"
-ENV ZNUNY_SKINS_MOUNT_DIR "/skins/"
-ENV SKINS_PATH "${ZNUNY_ROOT}/var/httpd/htdocs/skins/"
-ENV LANG en_US.UTF-8
-ENV LANGUAGE en_US.UTF-8
-ENV LC_ALL en_US.UTF-8
-ENV DEBIAN_FRONTEND noninteractive
+ENV ZNUNY_VERSION=7.3.1
+ENV ZNUNY_ROOT="/opt/znuny/"
+ENV ZNUNY_CONFIG_MOUNT_DIR="/Kernel"
+ENV ZNUNY_SKINS_MOUNT_DIR="/skins/"
+ENV SKINS_PATH="${ZNUNY_ROOT}/var/httpd/htdocs/skins/"
+ENV LANG=en_US.UTF-8
+ENV LANGUAGE=en_US.UTF-8
+ENV LC_ALL=en_US.UTF-8
+ENV DEBIAN_FRONTEND=noninteractive
 
 # PostgreSQL client from the PGDG repository. pg_dump refuses to dump servers
 # newer than itself, so the client must be at least as new as the server.
