@@ -10,7 +10,7 @@ Only the current non-LTS Znuny release line is supported. The version is pinned 
 
 | Path | Purpose |
 |---|---|
-| `Dockerfile` | Debian bookworm-slim image: Apache + mod_perl, Znuny tarball, DB clients, Net::SAML2, mod_auth_mellon |
+| `Dockerfile` | Debian bookworm-slim image: Apache + mod_perl, Znuny tarball, DB clients, Net::SAML2, mod_auth_mellon, supercronic (pinned version + SHA256) |
 | `files/run.sh` | Container `CMD`: waits for the DB, first-time setup, config, permissions, addons, starts services |
 | `files/functions.sh` | Env defaults, all database logic, `Config.pm` handling, addons, backup cron |
 | `files/util_functions.sh` | `print_info` / `print_warning` / `print_error` helpers |
@@ -75,8 +75,14 @@ Other: `ZNUNY_ROOT_PASSWORD`, `ZNUNY_FQDN`, `ZNUNY_HOSTNAME`, `ZNUNY_LANGUAGE`, 
 `ZNUNY_SET_PERMISSIONS`, `ZNUNY_TICKET_COUNTER`, `ZNUNY_NUMBER_GENERATOR`, `ZNUNY_ALLOW_NOT_VERIFIED_PACKAGES`.
 New variables must be documented in `README.md`.
 
-Note: the backup cron job only sees exported `ZNUNY_*` variables (`/.backup.env`), so anything the
-backup needs must use the `ZNUNY_` prefix.
+Backup schedule: `ZNUNY_BACKUP_ENABLED` (yes/no, default yes) switches it on/off; `ZNUNY_BACKUP_TIME=disable`
+is deprecated (logs a warning) but must keep disabling it until it is removed in a later release. `setup_backup_cron` writes the crontab
+(`/etc/cron.d/znuny_backup`, owned by `znuny`), which **supercronic** (supervisord program) runs as `znuny`.
+Debian `cron` cannot run without root (`seteuid: Operation not permitted`) – do not switch back; the `cron`
+package stays installed only because Znuny's `bin/Cron.sh` calls `crontab`. The backup job inherits
+supercronic's environment (from `run.sh` via supervisord). `stop_all_services` must only stop `apache2`,
+never `all` (that would stop supercronic, the parent of the backup job); the `apache2` program needs
+`stopasgroup`/`killasgroup` because `apache2ctl` does not `exec` apache.
 
 ## Non-root requirement (key feature)
 

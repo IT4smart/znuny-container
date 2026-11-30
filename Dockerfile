@@ -2,15 +2,15 @@ FROM debian:bookworm-slim
 
 LABEL maintainer="Raphael Lekies <raphael.lekies@it4smart.com> (IT4smart GmbH)"
 
-ENV ZNUNY_VERSION 7.3.1
-ENV ZNUNY_ROOT "/opt/znuny/"
-ENV ZNUNY_CONFIG_MOUNT_DIR "/Kernel"
-ENV ZNUNY_SKINS_MOUNT_DIR "/skins/"
-ENV SKINS_PATH "${ZNUNY_ROOT}/var/httpd/htdocs/skins/"
-ENV LANG en_US.UTF-8
-ENV LANGUAGE en_US.UTF-8
-ENV LC_ALL en_US.UTF-8
-ENV DEBIAN_FRONTEND noninteractive
+ENV ZNUNY_VERSION=7.3.1
+ENV ZNUNY_ROOT="/opt/znuny/"
+ENV ZNUNY_CONFIG_MOUNT_DIR="/Kernel"
+ENV ZNUNY_SKINS_MOUNT_DIR="/skins/"
+ENV SKINS_PATH="${ZNUNY_ROOT}/var/httpd/htdocs/skins/"
+ENV LANG=en_US.UTF-8
+ENV LANGUAGE=en_US.UTF-8
+ENV LC_ALL=en_US.UTF-8
+ENV DEBIAN_FRONTEND=noninteractive
 
 # PostgreSQL client from the PGDG repository. pg_dump refuses to dump servers
 # newer than itself, so the client must be at least as new as the server.
@@ -100,6 +100,25 @@ RUN apt-get update \
     && setcap cap_net_bind_service=+ep /usr/sbin/apache2 \
     && mkdir -p /etc/apache2/saml \
     && chown znuny:znuny /etc/apache2/saml
+
+# supercronic runs the backup schedule as the unprivileged znuny user
+# (cron needs root). https://github.com/aptible/supercronic/releases
+ARG SUPERCRONIC_VERSION=v0.2.51
+ARG SUPERCRONIC_SHA256_AMD64=cc232108374e8e2b537045f2d5eaa1229f619db314c3ba6a14d38b35dc0aa123
+ARG SUPERCRONIC_SHA256_ARM64=4ae22576a78223d8ccdf5f3b3660a5cbb5288416bf0ca96afc4a36d195932b94
+ARG TARGETARCH=amd64
+
+# Separate step: the "|| true" in the step above would swallow a failed checksum.
+RUN case "${TARGETARCH}" in \
+      amd64) SUPERCRONIC_SHA256="${SUPERCRONIC_SHA256_AMD64}" ;; \
+      arm64) SUPERCRONIC_SHA256="${SUPERCRONIC_SHA256_ARM64}" ;; \
+      *) echo "Unsupported architecture for supercronic: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL -o /usr/local/bin/supercronic "https://github.com/aptible/supercronic/releases/download/${SUPERCRONIC_VERSION}/supercronic-linux-${TARGETARCH}" \
+    && echo "${SUPERCRONIC_SHA256}  /usr/local/bin/supercronic" > /tmp/supercronic.sha256 \
+    && sha256sum -c /tmp/supercronic.sha256 \
+    && rm /tmp/supercronic.sha256 \
+    && chmod 755 /usr/local/bin/supercronic
 
 COPY files/supervisord-main.conf /etc/supervisor/supervisord.conf
 COPY files/supervisord.conf /etc/supervisor/conf.d/znuny.conf

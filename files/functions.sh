@@ -13,6 +13,7 @@ DEFAULT_ZNUNY_DB_USER="app_znuny"
 DEFAULT_ZNUNY_DB_TYPE="mysql"
 DEFAULT_ZNUNY_DB_HOST="localhost"
 DEFAULT_ZNUNY_DB_USER_HOST="%"
+DEFAULT_ZNUNY_BACKUP_ENABLED="yes"
 DEFAULT_ZNUNY_BACKUP_TIME="0 4 * * *"
 DEFAULT_BACKUP_SCRIPT="/znuny_backup.sh"
 DEFAULT_ZNUNY_CRON_BACKUP_SCRIPT="/etc/cron.d/znuny_backup"
@@ -435,41 +436,66 @@ function not_allowed_pkgs_install() {
 
 function stop_all_services () {
   print_info "Stopping all OTRS services..."
-  supervisorctl stop all
+  # Only stop Apache: stopping "all" would also stop supercronic, which runs
+  # the scheduled backup job itself.
+  supervisorctl stop apache2
   ${ZNUNY_ROOT}/bin/Cron.sh stop
   ${ZNUNY_ROOT}/bin/otrs.Daemon.pl stop
 }
 
 function start_all_services () {
   print_info "Starting all OTRS services..."
-  supervisorctl start all
+  supervisorctl start apache2
   ${ZNUNY_ROOT}/bin/otrs.Daemon.pl start
   ${ZNUNY_ROOT}/bin/Cron.sh start
 }
 
+# Normalise a yes/no style value. Prints "yes" or "no", returns 1 for
+# anything that is not a recognised boolean.
+function normalize_bool() {
+  case "$(echo "${1}" | tr '[:upper:]' '[:lower:]')" in
+    yes|y|true|1|on|enable|enabled) echo "yes" ;;
+    no|n|false|0|off|disable|disabled) echo "no" ;;
+    *) return 1 ;;
+  esac
+}
+
+# Write the crontab read by supercronic (started by supervisord). cron itself
+# cannot run as the unprivileged znuny user, supercronic can.
+# ZNUNY_BACKUP_ENABLED switches the scheduled backup on or off. For backwards
+# compatibility ZNUNY_BACKUP_TIME=disable disables it as well.
 function setup_backup_cron() {
-  if [ "${ZNUNY_BACKUP_TIME}" != "" ] && [ "${ZNUNY_BACKUP_TIME}" != "disable" ]; then
-
-    # Store in a file env vars so they can be sourced from the backup cronjob
-    export -p | sed -e "s/\"/'/g" | grep -E "^declare -x ZNUNY_" > /.backup.env
-
-    # Set cron entry
-    print_info "Setting backup time to: ${ZNUNY_BACKUP_TIME}"
-
-    if [ ! -f ${ZNUNY_BACKUP_SCRIPT} ]; then
-      print_warning "Custom backup script: ${ZNUNY_BACKUP_SCRIPT} does not exist, using default one: ${DEFAULT_BACKUP_SCRIPT}"
-      ZNUNY_BACKUP_SCRIPT=${DEFAULT_BACKUP_SCRIPT}
-    fi
-
-    if [ ! -f ${ZNUNY_CRON_BACKUP_SCRIPT} ]; then
-      print_warning "Custom cron script: ${ZNUNY_CRON_BACKUP_SCRIPT} does not exist, creating default one: ${DEFAULT_ZNUNY_CRON_BACKUP_SCRIPT}"
-      ZNUNY_CRON_BACKUP_SCRIPT=${DEFAULT_ZNUNY_CRON_BACKUP_SCRIPT}
-    fi
-
-    echo "${ZNUNY_BACKUP_TIME} root . /.backup.env; ${ZNUNY_BACKUP_SCRIPT}" > ${ZNUNY_CRON_BACKUP_SCRIPT}
-
-  elif [ "${ZNUNY_BACKUP_TIME}" == "disable" ]; then
-    print_warning "Disabling automated backups !!"
-    rm /etc/cron.d/znuny_backup
+  local enabled
+  if ! enabled="$(normalize_bool "${ZNUNY_BACKUP_ENABLED:-${DEFAULT_ZNUNY_BACKUP_ENABLED}}")"; then
+    print_error "Invalid value '${ZNUNY_BACKUP_ENABLED}' for ZNUNY_BACKUP_ENABLED. Use 'yes' or 'no'."
+    exit 1
   fi
+  if [ "${ZNUNY_BACKUP_TIME}" == "disable" ]; then
+    # Deprecated, kept for backwards compatibility. Remove in a later release.
+    print_warning "ZNUNY_BACKUP_TIME=disable is deprecated and will be removed in a future release. Use ZNUNY_BACKUP_ENABLED=no instead."
+    enabled="no"
+  fi
+
+  if [ ! -f "${ZNUNY_CRON_BACKUP_SCRIPT}" ] || [ ! -w "${ZNUNY_CRON_BACKUP_SCRIPT}" ]; then
+    print_warning "Custom cron file: ${ZNUNY_CRON_BACKUP_SCRIPT} does not exist or is not writable, using default one: ${DEFAULT_ZNUNY_CRON_BACKUP_SCRIPT}"
+    ZNUNY_CRON_BACKUP_SCRIPT=${DEFAULT_ZNUNY_CRON_BACKUP_SCRIPT}
+  fi
+  # Read by the supercronic program in supervisord.conf
+  export ZNUNY_CRON_BACKUP_SCRIPT
+
+  if [ "${enabled}" == "no" ]; then
+    print_warning "Automated backups are disabled (ZNUNY_BACKUP_ENABLED=${ZNUNY_BACKUP_ENABLED:-${DEFAULT_ZNUNY_BACKUP_ENABLED}}, ZNUNY_BACKUP_TIME=${ZNUNY_BACKUP_TIME})"
+    echo "# Automated backups disabled (ZNUNY_BACKUP_ENABLED)" > "${ZNUNY_CRON_BACKUP_SCRIPT}"
+    return 0
+  fi
+
+  if [ ! -f "${ZNUNY_BACKUP_SCRIPT}" ]; then
+    print_warning "Custom backup script: ${ZNUNY_BACKUP_SCRIPT} does not exist, using default one: ${DEFAULT_BACKUP_SCRIPT}"
+    ZNUNY_BACKUP_SCRIPT=${DEFAULT_BACKUP_SCRIPT}
+  fi
+
+  print_info "Automated backups enabled, schedule: ${ZNUNY_BACKUP_TIME}"
+  # supercronic passes its own environment (inherited from run.sh via
+  # supervisord) to the job, so no separate env file is needed.
+  echo "${ZNUNY_BACKUP_TIME} ${ZNUNY_BACKUP_SCRIPT}" > "${ZNUNY_CRON_BACKUP_SCRIPT}"
 }

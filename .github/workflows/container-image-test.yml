@@ -93,12 +93,22 @@ jobs:
 
       - name: Test backup is correctly running
         run: |
+          # Scheduled backup: supercronic must run as znuny with the backup crontab
+          docker compose exec -T znuny supervisorctl status supercronic | grep -q RUNNING \
+            && echo "supercronic is running" || { echo "ERROR: supercronic is not running"; exit 1; }
+          docker compose exec -T znuny grep -q "/znuny_backup.sh" /etc/cron.d/znuny_backup \
+            && echo "Backup crontab is set" || { echo "ERROR: backup crontab is empty"; exit 1; }
+
           # Verify backup script exists and is executable
           docker compose exec -T znuny test -x /znuny_backup.sh && echo "Backup script is executable"
 
           # Trigger a manual backup
           echo "Triggering backup..."
           docker compose exec -T znuny /znuny_backup.sh
+
+          # Apache must be restarted by supervisord after the backup
+          docker compose exec -T znuny supervisorctl status apache2 | grep -q RUNNING \
+            && echo "apache2 restarted after backup" || { echo "ERROR: apache2 not running after backup"; exit 1; }
           
           # Verify backup file was created
           echo "Verifying backup file was created..."
