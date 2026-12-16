@@ -113,6 +113,9 @@ docker compose exec znuny /opt/znuny/bin/znuny.Console.pl Maint::Database::Check
 ```
 
 - The image build takes > 10 minutes (CPAN build of Net::SAML2); run it in the background.
+- The big `RUN` step is one `&&` chain: wrap any `|| true` in `{ …; }` (as for `otrs.CheckModules.pl`), otherwise it
+  hides every earlier failure and the build fails later with a misleading error. `cpanm Net::SAML2` is retried
+  once (downloads come from backpan.perl.org and can fail temporarily) and prints its build log on failure.
 - DB changes must be tested against MySQL 8.0, MySQL 8.4, MariaDB and PostgreSQL 12+
   (CI only covers MariaDB via `container-image-test.yml`).
 - Test images and volumes fill the disk quickly – clean up containers you started.

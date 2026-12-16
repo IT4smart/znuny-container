@@ -79,15 +79,16 @@ RUN apt-get update \
         libapache2-mod-auth-mellon \
     && echo "en_US.UTF-8 UTF-8" >> /etc/locale.gen \
     && locale-gen \
-    && cpanm Net::SAML2@0.85 \
+    && { cpanm Net::SAML2@0.85 || cpanm Net::SAML2@0.85 \
+         || { tail -n 200 /root/.cpanm/latest-build/build.log; exit 1; }; } \
     && curl -fsSL https://download.znuny.org/releases/znuny-${ZNUNY_VERSION}.tar.gz --output /tmp/znuny.tar.gz \
     && tar -xzf /tmp/znuny.tar.gz -C /opt/znuny --strip-components=1 \
     && apt-get clean \
-    && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* \
+    && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /root/.cpanm \
     && cp /opt/znuny/Kernel/Config.pm.dist /opt/znuny/Kernel/Config.pm \
     && groupadd -r -g 999 znuny \
     && useradd -r -u 999 -g znuny -m -d /opt/znuny -c "ZNUNY user" -G www-data znuny \
-    && /opt/znuny/bin/otrs.CheckModules.pl || true \
+    && { /opt/znuny/bin/otrs.CheckModules.pl || true; } \
     && install -Dm644 /opt/znuny/scripts/apache2-httpd.include.conf /etc/apache2/conf-available/znuny.conf \
     && sed -i 's/DirectoryIndex index.html/DirectoryIndex index.pl index.html/' /etc/apache2/mods-enabled/dir.conf \
     && a2dismod mpm_event \
