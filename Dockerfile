@@ -147,7 +147,9 @@ RUN a2enconf apache-logging \
     && chown -R znuny:znuny /opt/znuny \
     && chmod 755 /opt/znuny \
     && touch /etc/cron.d/znuny_backup \
-    && chown znuny:znuny /etc/cron.d/znuny_backup
+    && chown znuny:znuny /etc/cron.d/znuny_backup \
+    && mkdir -p /var/znuny/backups \
+    && chown -R znuny:znuny /var/znuny
 
 # Numeric UID of the znuny user (DL3066, allows runAsNonRoot checks). No explicit
 # group, otherwise Docker drops the supplementary group www-data.

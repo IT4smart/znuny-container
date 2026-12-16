@@ -29,7 +29,10 @@ Many thanks to https://github.com/effizienzwerk/docker-otrs
 Backups are written to `/var/znuny/backups` – mount a volume there (see
 [docker-compose.yml](docker-compose.yml)). The schedule is run by
 [supercronic](https://github.com/aptible/supercronic) as the unprivileged `znuny` user
-(regular `cron` cannot run without root). Disable the scheduled backup with
+(regular `cron` cannot run without root). The directory must be writable by UID 999 (`znuny`):
+named volumes inherit this from the image, for bind mounts run `chown 999:999` on the host directory.
+The backup checks this before stopping Apache and the Znuny daemon, and restarts both even when
+the backup fails. Disable the scheduled backup with
 `ZNUNY_BACKUP_ENABLED=no`; a manual backup is always possible:
 
 ```bash
@@ -47,8 +50,6 @@ docker compose exec znuny /znuny_backup.sh
 The server version is checked on container start; unsupported versions (e.g. MySQL 5.7)
 abort the start with an error. Oracle is not supported by this image.
 
-See [docker-compose.yml](docker-compose.yml) (MariaDB) and
-[docker-compose.postgresql.yml](docker-compose.postgresql.yml) (PostgreSQL) for examples.
 **Managed MySQL (e.g. DigitalOcean):** some providers set `sql_require_primary_key = ON`.
 Znuny's schema contains a table without a primary key (`pm_process_preferences`). On first start
 the container handles this automatically:
@@ -63,3 +64,5 @@ fail while the setting is on. It is therefore still recommended to disable `sql_
 on the cluster (DigitalOcean: `PATCH /v2/databases/<cluster-id>/config` with
 `{"config": {"sql_require_primary_key": false}}`).
 
+See [docker-compose.yml](docker-compose.yml) (MariaDB) and
+[docker-compose.postgresql.yml](docker-compose.postgresql.yml) (PostgreSQL) for examples.

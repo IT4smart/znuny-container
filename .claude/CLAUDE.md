@@ -90,6 +90,9 @@ package stays installed only because Znuny's `bin/Cron.sh` calls `crontab`. The 
 supercronic's environment (from `run.sh` via supervisord). `stop_all_services` must only stop `apache2`,
 never `all` (that would stop supercronic, the parent of the backup job); the `apache2` program needs
 `stopasgroup`/`killasgroup` because `apache2ctl` does not `exec` apache.
+`znuny_backup.sh` checks that `/var/znuny/backups` is writable **before** stopping services and restarts them
+from an `EXIT` trap, so a failed backup never leaves Znuny offline – keep both when changing the script.
+The image creates `/var/znuny/backups` owned by `znuny`; bind mounts must be writable by UID 999.
 
 ## Non-root requirement (key feature)
 
