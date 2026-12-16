@@ -52,6 +52,12 @@ Only the current non-LTS Znuny release line is supported. The version is pinned 
 - Always escape values with `sql_escape_literal` and identifiers with `sql_quote_identifier`;
   never interpolate raw env values into SQL.
 - Pass passwords via `MYSQL_PWD` / `PGPASSWORD`, never as command-line arguments.
+- `sql_require_primary_key` (MySQL ≥ 8.0.13, ON on DigitalOcean managed MySQL, where `doadmin` lacks
+  `SESSION_VARIABLES_ADMIN`): Znuny's schema has a table without a primary key (`pm_process_preferences`).
+  `prepare_mysql_schema_session` (runs before `create_db`) sets `MYSQL_PK_MODE`: `session` disables the variable for
+  the import, `invisible_pk` lets `mysql_schema_filter` add `my_row_id ... AUTO_INCREMENT INVISIBLE PRIMARY KEY`
+  to such tables at load time (MySQL ≥ 8.0.23); otherwise it aborts. The schema files on disk stay unchanged.
+  The filter relies on Znuny's `CREATE TABLE name (` … `);` layout; check it on Znuny version bumps.
 - Schema files come from Znuny: `scripts/database/{schema,initial_insert,schema-post}.<ZNUNY_DB_TYPE>.sql`,
   so `ZNUNY_DB_TYPE` is normalised to `mysql` or `postgresql`.
 - `DatabaseDSN` is written to `Config.pm` by `db_dsn` and must include the port.

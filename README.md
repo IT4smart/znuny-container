@@ -49,3 +49,17 @@ abort the start with an error. Oracle is not supported by this image.
 
 See [docker-compose.yml](docker-compose.yml) (MariaDB) and
 [docker-compose.postgresql.yml](docker-compose.postgresql.yml) (PostgreSQL) for examples.
+**Managed MySQL (e.g. DigitalOcean):** some providers set `sql_require_primary_key = ON`.
+Znuny's schema contains a table without a primary key (`pm_process_preferences`). On first start
+the container handles this automatically:
+
+- If `ZNUNY_DB_ADMIN_USER` has the `SESSION_VARIABLES_ADMIN` privilege, the setting is disabled
+  for the schema import only.
+- Otherwise (e.g. `doadmin` on DigitalOcean), tables without a primary key get an invisible
+  auto-increment primary key column `my_row_id` (MySQL 8.0.23 or newer). Znuny doesn't see this column.
+
+Znuny add-on packages and upgrades can also create tables without a primary key later, and those
+fail while the setting is on. It is therefore still recommended to disable `sql_require_primary_key`
+on the cluster (DigitalOcean: `PATCH /v2/databases/<cluster-id>/config` with
+`{"config": {"sql_require_primary_key": false}}`).
+
