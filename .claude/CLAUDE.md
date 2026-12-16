@@ -21,6 +21,7 @@ Only the current non-LTS Znuny release line is supported. The version is pinned 
 | `docker-compose.postgresql.yml` | Local stack with PostgreSQL |
 | `mariadb/znuny.cnf` | MariaDB/MySQL server settings required by Znuny (`max_allowed_packet`, `innodb_log_file_size`) |
 | `.github/workflows/` | Lint (hadolint, shellcheck) + image build/publish, runtime smoke test, weekly Znuny release check |
+| `.github/settings.yml` | Repo settings, labels and `main` branch protection, applied by the GitHub "Settings" app on push to `main` |
 | `.github/copilot-instructions.md` | PR/review policy (also applies to Claude, see below) |
 
 ## Database support policy (binding)

@@ -1,0 +1,105 @@
+# Repository-Einstellungen für die GitHub App "Settings"
+# (https://github.com/apps/settings, Quelle: https://github.com/repository-settings/app).
+#
+# Die App überträgt diese Datei bei jedem Push auf den Default-Branch in die
+# Repository-Einstellungen. Änderungen an dieser Datei wirken sich daher sofort
+# auf Branch-Schutz, Labels und Merge-Optionen aus – nur per Pull Request ändern.
+
+repository:
+  name: znuny-container
+  description: Znuny container image (unofficial) – non-root, MySQL 8 / MariaDB / PostgreSQL
+  homepage: https://www.it4smart.com
+  topics: znuny, otrs, ticket-system, helpdesk, docker, container, non-root, mysql, mariadb, postgresql
+
+  default_branch: main
+
+  has_issues: true
+  has_projects: false
+  has_wiki: false
+  has_downloads: false
+
+  # Merge-Commits werden aktuell genutzt ("Merge pull request #…"); Squash bleibt als Option.
+  allow_merge_commit: true
+  allow_squash_merge: true
+  allow_rebase_merge: false
+  allow_auto_merge: false
+  delete_branch_on_merge: true
+
+  enable_vulnerability_alerts: true
+  enable_automated_security_fixes: true
+
+labels:
+  # Standard-Labels
+  - name: bug
+    color: "F09A3E"
+    description: Fehler im Container-Image oder in den Skripten
+  - name: enhancement
+    color: "00142F"
+    description: Neue Funktion oder Verbesserung
+  - name: documentation
+    color: "9A9A9A"
+    description: README, CLAUDE.md oder sonstige Dokumentation
+  - name: question
+    color: "9A9A9A"
+    description: Rückfrage oder Diskussion
+  - name: wontfix
+    color: "9A9A9A"
+    description: Wird nicht umgesetzt
+  - name: duplicate
+    color: "9A9A9A"
+    description: Bereits in einem anderen Issue/PR erfasst
+  - name: security
+    color: "F09A3E"
+    description: Sicherheitsrelevante Änderung
+
+  # Thematische Labels
+  - name: database
+    color: "00142F"
+    description: MySQL, MariaDB oder PostgreSQL
+  - name: backup
+    color: "00142F"
+    description: Backup-Skript und Backup-Zeitplan
+
+  # Von Dependabot verwendet (.github/dependabot.yml)
+  - name: dependencies
+    color: "9A9A9A"
+    description: Aktualisierung von Abhängigkeiten
+  - name: docker
+    color: "00142F"
+    description: Dockerfile bzw. Base-Image
+  - name: docker-compose
+    color: "00142F"
+    description: Docker-Compose-Setup
+  - name: github-actions
+    color: "00142F"
+    description: GitHub-Actions-Workflows
+
+  # Von .github/workflows/weekly-znuny-release-check.yml verwendet
+  - name: dependency-update
+    color: "F09A3E"
+    description: Neue Znuny-Version verfügbar
+  - name: automated
+    color: "9A9A9A"
+    description: Automatisch erstellt
+
+branches:
+  - name: main
+    protection:
+      # Änderungen nur per Pull Request; mindestens ein menschliches Approval.
+      required_pull_request_reviews:
+        required_approving_review_count: 1
+        dismiss_stale_reviews: true
+        require_code_owner_reviews: false
+        dismissal_restrictions: {}
+      # Keine Pflicht-Checks: "container-image-test" und "Container image build" laufen
+      # nur bei Änderungen an bestimmten Pfaden (paths-Filter). Als Pflicht-Checks würden
+      # sie z. B. reine Doku-PRs dauerhaft blockieren. Vor dem Review müssen sie trotzdem
+      # grün sein (siehe .github/copilot-instructions.md).
+      required_status_checks: null
+      # Admins können in Notfällen umgehen (z. B. wenn nur ein Maintainer verfügbar ist).
+      enforce_admins: false
+      required_linear_history: false
+      required_conversation_resolution: true
+      allow_force_pushes: false
+      allow_deletions: false
+      restrictions: null
