@@ -229,6 +229,76 @@ SQL
   fi
 }
 
+# How db_load_file has to deal with sql_require_primary_key (MySQL only):
+# "" = nothing to do, "session" = disable it for the session,
+# "invisible_pk" = add an invisible primary key to tables without one.
+MYSQL_PK_MODE=""
+
+# MySQL >= 8.0.13 can enforce primary keys on all tables (sql_require_primary_key).
+# Managed services such as DigitalOcean turn it on by default, but Znuny's schema
+# contains tables without a primary key (e.g. pm_process_preferences).
+# - If the admin account may change the variable for its session
+#   (SESSION_VARIABLES_ADMIN), it is disabled for the schema import.
+# - Otherwise (e.g. "doadmin" on DigitalOcean) tables without a primary key get an
+#   invisible auto-increment column "my_row_id" as primary key (the name MySQL uses
+#   for generated invisible primary keys). Invisible columns need MySQL >= 8.0.23;
+#   Znuny always names its columns in INSERT/SELECT, so it doesn't see the column.
+# MariaDB doesn't know the variable, the query fails there and nothing is changed.
+# Must run before create_db, so a failure doesn't leave an empty database behind.
+function prepare_mysql_schema_session() {
+  local required version major minor patch
+  MYSQL_PK_MODE=""
+  [ "${ZNUNY_DB_TYPE}" == "postgresql" ] && return 0
+
+  required=$(mysql_admin -N -B -e "SELECT @@SESSION.sql_require_primary_key;" 2>/dev/null)
+  [ "${required}" != "1" ] && return 0
+
+  if mysql_admin -N -B -e "SET SESSION sql_require_primary_key = 0;" > /dev/null 2>&1; then
+    print_info "sql_require_primary_key is enabled on the database server, disabling it for the schema import."
+    MYSQL_PK_MODE="session"
+    return 0
+  fi
+
+  version=$(mysql_admin -N -B -e "SELECT VERSION();")
+  version="${version%%-*}"
+  IFS=. read -r major minor patch <<< "${version}"
+  if [ "${major:-0}" -gt 8 ] || { [ "${major:-0}" -eq 8 ] && { [ "${minor:-0}" -gt 0 ] || [ "${patch:-0}" -ge 23 ]; }; }; then
+    print_warning "sql_require_primary_key is enabled on the database server and user '${ZNUNY_DB_ADMIN_USER}' can't disable it for its session. Tables without a primary key get an invisible primary key column 'my_row_id'."
+    MYSQL_PK_MODE="invisible_pk"
+    return 0
+  fi
+
+  print_error "The database server requires a primary key on every table (sql_require_primary_key = ON), user '${ZNUNY_DB_ADMIN_USER}' is not allowed to disable it for its session (privilege SESSION_VARIABLES_ADMIN missing) and MySQL ${version} doesn't support invisible columns (8.0.23+)."
+  print_error "Disable sql_require_primary_key on the server or grant SESSION_VARIABLES_ADMIN to '${ZNUNY_DB_ADMIN_USER}', then restart the container."
+  exit 1
+}
+
+# Prints an SQL file. In MYSQL_PK_MODE "invisible_pk" every CREATE TABLE block
+# without a PRIMARY KEY gets an invisible auto-increment primary key column.
+function mysql_schema_filter() {
+  local file=${1}
+  if [ "${MYSQL_PK_MODE}" != "invisible_pk" ]; then
+    cat "${file}"
+    return
+  fi
+  awk '
+    /^CREATE TABLE / { header = $0; body = ""; in_table = 1; next }
+    in_table {
+      body = body $0 "\n"
+      if ($0 ~ /^\)/) {
+        print header
+        if (body !~ /PRIMARY KEY/) {
+          print "    my_row_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT INVISIBLE PRIMARY KEY,"
+        }
+        printf "%s", body
+        in_table = 0
+      }
+      next
+    }
+    { print }
+  ' "${file}"
+}
+
 # Loads an SQL file into the Znuny database. On PostgreSQL the application
 # user is used so that all objects are owned by it.
 function db_load_file() {
@@ -236,7 +306,10 @@ function db_load_file() {
   if [ "${ZNUNY_DB_TYPE}" == "postgresql" ]; then
     pg_app -f "${file}" > /dev/null
   else
-    mysql_admin "${ZNUNY_DB_NAME}" < "${file}"
+    {
+      [ "${MYSQL_PK_MODE}" == "session" ] && echo "SET SESSION sql_require_primary_key = 0;"
+      mysql_schema_filter "${file}"
+    } | mysql_admin "${ZNUNY_DB_NAME}"
   fi
 }
 
@@ -319,6 +392,8 @@ function load_defaults() {
 
   #Check if database doesn't exists yet (it could if this is a container redeploy)
   if ! db_exists; then
+    # check before creating the database, so a failure doesn't leave an empty one behind
+    [ "$ZNUNY_INSTALL" == "no" ] && prepare_mysql_schema_session
     create_db
 
     #Check that a backup isn't being restored

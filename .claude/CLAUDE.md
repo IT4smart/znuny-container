@@ -21,6 +21,7 @@ Only the current non-LTS Znuny release line is supported. The version is pinned 
 | `docker-compose.postgresql.yml` | Local stack with PostgreSQL |
 | `mariadb/znuny.cnf` | MariaDB/MySQL server settings required by Znuny (`max_allowed_packet`, `innodb_log_file_size`) |
 | `.github/workflows/` | Lint (hadolint, shellcheck) + image build/publish, runtime smoke test, weekly Znuny release check |
+| `.github/settings.yml` | Repo settings, labels and `main` branch protection, applied by the GitHub "Settings" app on push to `main` |
 | `.github/copilot-instructions.md` | PR/review policy (also applies to Claude, see below) |
 
 ## Database support policy (binding)
@@ -51,6 +52,12 @@ Only the current non-LTS Znuny release line is supported. The version is pinned 
 - Always escape values with `sql_escape_literal` and identifiers with `sql_quote_identifier`;
   never interpolate raw env values into SQL.
 - Pass passwords via `MYSQL_PWD` / `PGPASSWORD`, never as command-line arguments.
+- `sql_require_primary_key` (MySQL ≥ 8.0.13, ON on DigitalOcean managed MySQL, where `doadmin` lacks
+  `SESSION_VARIABLES_ADMIN`): Znuny's schema has a table without a primary key (`pm_process_preferences`).
+  `prepare_mysql_schema_session` (runs before `create_db`) sets `MYSQL_PK_MODE`: `session` disables the variable for
+  the import, `invisible_pk` lets `mysql_schema_filter` add `my_row_id ... AUTO_INCREMENT INVISIBLE PRIMARY KEY`
+  to such tables at load time (MySQL ≥ 8.0.23); otherwise it aborts. The schema files on disk stay unchanged.
+  The filter relies on Znuny's `CREATE TABLE name (` … `);` layout; check it on Znuny version bumps.
 - Schema files come from Znuny: `scripts/database/{schema,initial_insert,schema-post}.<ZNUNY_DB_TYPE>.sql`,
   so `ZNUNY_DB_TYPE` is normalised to `mysql` or `postgresql`.
 - `DatabaseDSN` is written to `Config.pm` by `db_dsn` and must include the port.
@@ -83,6 +90,9 @@ package stays installed only because Znuny's `bin/Cron.sh` calls `crontab`. The 
 supercronic's environment (from `run.sh` via supervisord). `stop_all_services` must only stop `apache2`,
 never `all` (that would stop supercronic, the parent of the backup job); the `apache2` program needs
 `stopasgroup`/`killasgroup` because `apache2ctl` does not `exec` apache.
+`znuny_backup.sh` checks that `/var/znuny/backups` is writable **before** stopping services and restarts them
+from an `EXIT` trap, so a failed backup never leaves Znuny offline – keep both when changing the script.
+The image creates `/var/znuny/backups` owned by `znuny`; bind mounts must be writable by UID 999.
 
 ## Non-root requirement (key feature)
 
@@ -103,6 +113,9 @@ docker compose exec znuny /opt/znuny/bin/znuny.Console.pl Maint::Database::Check
 ```
 
 - The image build takes > 10 minutes (CPAN build of Net::SAML2); run it in the background.
+- The big `RUN` step is one `&&` chain: wrap any `|| true` in `{ …; }` (as for `otrs.CheckModules.pl`), otherwise it
+  hides every earlier failure and the build fails later with a misleading error. `cpanm Net::SAML2` is retried
+  once (downloads come from backpan.perl.org and can fail temporarily) and prints its build log on failure.
 - DB changes must be tested against MySQL 8.0, MySQL 8.4, MariaDB and PostgreSQL 12+
   (CI only covers MariaDB via `container-image-test.yml`).
 - Test images and volumes fill the disk quickly – clean up containers you started.

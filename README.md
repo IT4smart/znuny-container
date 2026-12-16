@@ -29,7 +29,10 @@ Many thanks to https://github.com/effizienzwerk/docker-otrs
 Backups are written to `/var/znuny/backups` – mount a volume there (see
 [docker-compose.yml](docker-compose.yml)). The schedule is run by
 [supercronic](https://github.com/aptible/supercronic) as the unprivileged `znuny` user
-(regular `cron` cannot run without root). Disable the scheduled backup with
+(regular `cron` cannot run without root). The directory must be writable by UID 999 (`znuny`):
+named volumes inherit this from the image, for bind mounts run `chown 999:999` on the host directory.
+The backup checks this before stopping Apache and the Znuny daemon, and restarts both even when
+the backup fails. Disable the scheduled backup with
 `ZNUNY_BACKUP_ENABLED=no`; a manual backup is always possible:
 
 ```bash
@@ -46,6 +49,20 @@ docker compose exec znuny /znuny_backup.sh
 
 The server version is checked on container start; unsupported versions (e.g. MySQL 5.7)
 abort the start with an error. Oracle is not supported by this image.
+
+**Managed MySQL (e.g. DigitalOcean):** some providers set `sql_require_primary_key = ON`.
+Znuny's schema contains a table without a primary key (`pm_process_preferences`). On first start
+the container handles this automatically:
+
+- If `ZNUNY_DB_ADMIN_USER` has the `SESSION_VARIABLES_ADMIN` privilege, the setting is disabled
+  for the schema import only.
+- Otherwise (e.g. `doadmin` on DigitalOcean), tables without a primary key get an invisible
+  auto-increment primary key column `my_row_id` (MySQL 8.0.23 or newer). Znuny doesn't see this column.
+
+Znuny add-on packages and upgrades can also create tables without a primary key later, and those
+fail while the setting is on. It is therefore still recommended to disable `sql_require_primary_key`
+on the cluster (DigitalOcean: `PATCH /v2/databases/<cluster-id>/config` with
+`{"config": {"sql_require_primary_key": false}}`).
 
 See [docker-compose.yml](docker-compose.yml) (MariaDB) and
 [docker-compose.postgresql.yml](docker-compose.postgresql.yml) (PostgreSQL) for examples.
